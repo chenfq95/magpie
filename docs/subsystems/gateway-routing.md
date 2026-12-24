@@ -4041,6 +4041,20 @@ reasoning and client tool calls. They carry sources, not invented
 `url_citation` annotations: the shared search result has no citation offsets
 in the model's answer. Native Responses passthrough is unchanged. A client
 sends the item back in its next input (Codex replays its output).
+
+When a search is done on another magpie's model whose native API is Chat,
+the Chat reply has no Anthropic server block for the pages found. For a
+request from another magpie, [`chatEncoder`](../../internal/gateway/chat.go)
+therefore writes a top-level `magpie_search: {query, hits}` chunk
+(`choices: []`) for each `KSearch`, the same card a Chat plugin's reply
+carries, and the calling magpie's `chatDecoder` reads it back into `KSearch`.
+An Anthropic reply then keeps its `server_tool_use` +
+`web_search_tool_result` pages and a Responses reply its `web_search_call`
+sources, instead of the text-only Chat answer leaving
+`web_search_tool_result.content []` (DSH's dsh-web-search-deepseek case).
+`TestDSHWebSearchKeepsRemoteSearchResults` and
+`TestCodexResponsesWebSearchUnchanged` cover the remote Chat path;
+`TestCodexNativeHostedWebSearchUnchanged` covers native Responses passthrough.
 `parseResponses` leaves it out, as before, unless Claude's signed thinking
 is in the same assistant run: then the search was magpie's own round for a
 Claude reply, which Claude wrote as two messages (thinking and magpie's
@@ -4316,6 +4330,14 @@ before this, with `picked` set, still read as before.
 Covered by `TestPickedSearcherIsNotHandedOn`,
 `TestSearchInPlaceOfAutoSaysWhy`, `TestSearcherFindingNothingGivesWay`,
 `search-instead.test.cjs` and `searcher-pick.test.cjs`.
+
+A search that ran and named no page (`errFoundNothing`) still tells the
+client it ran: `searchRounds` emits a `KSearch` with the query and no hits,
+so the Anthropic reply carries an empty `web_search_tool_result`
+(`content: []`) and a Responses reply an empty-sourced `web_search_call`.
+DSH requires the block to tell a search that found nothing from one that
+never ran; before, the block was left out. `TestDSHWebSearchEmptyResult`
+covers it.
 
 ## How hard a side model thinks
 

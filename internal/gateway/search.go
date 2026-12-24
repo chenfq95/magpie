@@ -1717,6 +1717,12 @@ func (s *Server) searchRounds(ctx context.Context, q *Request, tool, fetchName s
 				found, hits, err := s.webSearch(context.WithValue(ctx, searchCallKey{}, c.ID), a.Query)
 				if err != nil {
 					results[i].Text, results[i].IsError = "search failed: "+err.Error(), true
+					// a search that ran and found nothing is told as an
+					// empty result, not left out: a client (DSH) needs
+					// its web_search_tool_result to know it ran
+					if errors.Is(err, errFoundNothing) {
+						searches[i] = Event{Kind: KSearch, Text: a.Query}
+					}
 					return
 				}
 				results[i].Text = found
