@@ -14307,7 +14307,7 @@ func makeEncoder(proto provider.Protocol, w *sseWriter, r *Request) streamEncode
 	model := r.Model
 	switch proto {
 	case provider.Chat:
-		return &chatEncoder{w: w, model: model, named: r.Namespaced, marked: r.marked}
+		return &chatEncoder{w: w, model: model, named: r.Namespaced, marked: r.marked, searchCards: r.toMagpie}
 	case provider.Responses:
 		return &responsesEncoder{w: w, model: model, named: r.Namespaced, marked: r.marked}
 	case provider.Gemini:

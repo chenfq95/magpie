@@ -2354,6 +2354,10 @@ type chatEncoder struct {
 	named  map[string]nsTool
 	custom chatCustomArgs
 	marked bool // Request.marked
+	// searchCards: Request.toMagpie, whose magpie reads a top-level
+	// magpie_search chunk as the search it ran; a Chat reply has no
+	// standard block for a server search's pages
+	searchCards bool
 	// out is the array each delta's chunk is written in, again for the
 	// next: what it is written to copies what it keeps, as a Writer does
 	out []byte
@@ -2468,6 +2472,13 @@ func (e *chatEncoder) event(ev Event) {
 			}
 			e.deltaChunk(`{"tool_calls":[{"function":{"arguments":`, text, e.tool)
 		}
+	case KSearch:
+		// a search magpie ran for this reply: Chat has no block for its
+		// pages, so another magpie is told them as a comment card
+		// (chatDecoder's magpie_search) rather than losing them
+		if e.searchCards {
+			e.searchCard(ev)
+		}
 	case KError:
 		e.custom = chatCustomArgs{}
 		failed := map[string]any{"message": ev.Text, "type": streamErrorType(ev)}
@@ -2481,6 +2492,24 @@ func (e *chatEncoder) event(ev Event) {
 		e.w.event("", map[string]any{"error": failed})
 	}
 	e.col.add(ev)
+}
+
+// searchCard writes a top-level magpie_search chunk, as a Chat plugin that
+// searched does (magpie.searchCards): the query and the pages found, for
+// another magpie to read back as the search's result.
+func (e *chatEncoder) searchCard(ev Event) {
+	hits := make([]Hit, 0, len(ev.Hits))
+	for _, h := range ev.Hits {
+		if h.URL != "" {
+			hits = append(hits, h)
+		}
+	}
+	if ev.Text == "" && len(hits) == 0 {
+		return
+	}
+	e.w.event("", map[string]any{"id": e.id, "object": "chat.completion.chunk", "created": e.created,
+		"model": e.w.modelName(e.model), "choices": []map[string]any{},
+		"magpie_search": map[string]any{"query": ev.Text, "hits": hits}})
 }
 
 // keepalive is an SSE comment, as OpenAI-compatible servers keep a Chat
